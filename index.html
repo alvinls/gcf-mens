@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Men's Fellowship Registration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="band">
+  <div class="band-inner">
+    <div class="eyebrow" id="h-org"></div>
+    <h1 id="h-event"></h1>
+    <p id="h-tag"></p>
+    <div class="facts">
+      <span><b>Date</b> <span id="h-date"></span></span>
+      <span><b>Time</b> <span id="h-time"></span></span>
+      <span><b>Venue</b> <span id="h-venue"></span></span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Registration form -->
+  <section class="card" id="form-card">
+    <h2>Pre-registration</h2>
+    <p class="sub">Register once and you'll get a personal QR code. Show it at the check-in table for this and every future fellowship.</p>
+
+    <form id="reg-form" novalidate>
+      <div class="row">
+        <div class="field"><label class="req" for="lastName">Last name</label><input type="text" id="lastName" autocomplete="family-name" required></div>
+        <div class="field"><label class="req" for="firstName">First name</label><input type="text" id="firstName" autocomplete="given-name" required></div>
+        <div class="field" style="max-width:120px"><label for="mi">M.I.</label><input type="text" id="mi" maxlength="3"></div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label class="req" for="birthdate">Birthdate</label>
+          <input type="date" id="birthdate" required>
+        </div>
+        <div class="field">
+          <label class="req" for="cellphone">Cellphone number</label>
+          <input type="tel" id="cellphone" inputmode="numeric" placeholder="918 765 4321" autocomplete="tel-national" required>
+          <span class="hint">10 digits, starting with 9</span>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend class="label">Is it your first time attending the men's fellowship?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="firstTime" value="Yes"><span>Yes</span></label>
+          <label class="choice"><input type="radio" name="firstTime" value="No"><span>No</span></label>
+        </div>
+      </fieldset>
+      <div class="field indent" id="row-invitedBy" hidden>
+        <label for="invitedBy">Who invited you?</label>
+        <input type="text" id="invitedBy">
+      </div>
+
+      <fieldset>
+        <legend class="label req">Do you belong to a Growth Group?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="inGrowthGroup" value="Yes" required><span>Yes</span></label>
+          <label class="choice"><input type="radio" name="inGrowthGroup" value="No"><span>No</span></label>
+        </div>
+      </fieldset>
+      <div class="field indent" id="row-growthGroup" hidden>
+        <label for="growthGroup">Name of your Growth Group</label>
+        <input type="text" id="growthGroup">
+      </div>
+      <fieldset class="indent" id="row-wantsGG" hidden>
+        <legend class="label">Would you like to join a Growth Group?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="wantsGrowthGroup" value="Yes"><span>Yes</span></label>
+          <label class="choice"><input type="radio" name="wantsGrowthGroup" value="No"><span>No</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend class="label req">Civil status</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="civilStatus" value="Single" required><span>Single</span></label>
+          <label class="choice"><input type="radio" name="civilStatus" value="Married"><span>Married</span></label>
+          <label class="choice"><input type="radio" name="civilStatus" value="Other"><span>Other</span></label>
+        </div>
+      </fieldset>
+      <div class="field indent" id="row-civilOther" hidden>
+        <label for="civilOther">Please specify</label>
+        <input type="text" id="civilOther">
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="consent" required>
+        <span>I agree that my information will be used for the Men's Fellowship pre-registration and attendance, in line with the <a id="privacy-link" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+      </label>
+
+      <p class="error" id="form-error" role="alert"></p>
+      <div class="actions"><button class="btn" type="submit" id="submit-btn">Register &amp; get my QR code</button></div>
+    </form>
+
+    <details class="more" id="find-box">
+      <summary>Already registered? Get your QR code again</summary>
+      <form id="find-form" novalidate style="margin-top:14px">
+        <div class="row">
+          <div class="field"><label for="f-phone">Cellphone number</label><input type="tel" id="f-phone" inputmode="numeric" placeholder="918 765 4321"></div>
+          <div class="field"><label for="f-birth">Birthdate</label><input type="date" id="f-birth"></div>
+        </div>
+        <p class="error" id="find-error" role="alert"></p>
+        <button class="btn ghost" type="submit">Find my QR code</button>
+      </form>
+    </details>
+  </section>
+
+  <!-- Ticket -->
+  <section class="card ticket" id="ticket" hidden>
+    <div class="eyebrow" style="color:var(--brass)" id="t-status">You're registered</div>
+    <h2 style="margin-top:6px" id="t-event"></h2>
+    <div class="qr" id="t-qr"></div>
+    <div class="name" id="t-name"></div>
+    <div class="id" id="t-id"></div>
+    <p class="note" id="t-note">Save this QR code to your phone (download or screenshot). Show it at the check-in table — it works for every fellowship.</p>
+    <div class="actions">
+      <button class="btn" id="t-download" type="button">Download QR ticket</button>
+      <button class="btn ghost" id="t-again" type="button">Register another person</button>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/common.js"></script>
+<script>
+  const C = APP_CONFIG, EV = C.DEFAULT_EVENT;
+  let current = null;
+
+  $("#h-org").textContent = C.ORG_NAME + " · " + C.PROGRAM_NAME;
+  $("#h-event").textContent = EV.name;
+  $("#h-tag").textContent = C.TAGLINE;
+  $("#h-date").textContent = fmtDate(EV.date);
+  $("#h-time").textContent = EV.time;
+  $("#h-venue").textContent = EV.venue;
+  $("#privacy-link").href = C.PRIVACY_URL;
+  modeBanner();
+
+  // Show follow-up questions only when they apply
+  const radio = n => (document.querySelector(`input[name="${n}"]:checked`) || {}).value || "";
+  function syncConditional() {
+    $("#row-invitedBy").hidden = radio("firstTime") !== "Yes";
+    $("#row-growthGroup").hidden = radio("inGrowthGroup") !== "Yes";
+    $("#row-wantsGG").hidden = radio("inGrowthGroup") !== "No";
+    $("#row-civilOther").hidden = radio("civilStatus") !== "Other";
+  }
+  $("#reg-form").addEventListener("change", syncConditional);
+
+  $("#reg-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("#form-error"); err.textContent = "";
+    const val = id => $("#" + id).value.trim();
+    const phone = Store.normPhone(val("cellphone"));
+    const problems = [];
+    if (!val("lastName") || !val("firstName")) problems.push("your full name");
+    if (!val("birthdate")) problems.push("your birthdate");
+    if (!/^9\d{9}$/.test(phone)) problems.push("a 10-digit cellphone number starting with 9");
+    if (!radio("inGrowthGroup")) problems.push("whether you belong to a Growth Group");
+    if (!radio("civilStatus")) problems.push("your civil status");
+    if (!$("#consent").checked) problems.push("your agreement to the privacy notice");
+    if (problems.length) { err.textContent = "Please provide " + problems.join(", ") + "."; return; }
+
+    const inGG = radio("inGrowthGroup");
+    const reg = {
+      lastName: val("lastName"), firstName: val("firstName"), mi: val("mi"),
+      birthdate: val("birthdate"), cellphone: phone,
+      firstTime: radio("firstTime"), invitedBy: radio("firstTime") === "Yes" ? val("invitedBy") : "",
+      inGrowthGroup: inGG, growthGroup: inGG === "Yes" ? val("growthGroup") : "",
+      wantsGrowthGroup: inGG === "No" ? radio("wantsGrowthGroup") : "",
+      civilStatus: radio("civilStatus") === "Other" ? (val("civilOther") || "Other") : radio("civilStatus")
+    };
+    const btn = $("#submit-btn"); btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const res = await Store.register(reg);
+      showTicket(res.registrant, res.existing ? "This number is already registered" : "You're registered");
+    } catch (ex) { err.textContent = ex.message; }
+    finally { btn.disabled = false; btn.textContent = "Register & get my QR code"; }
+  });
+
+  $("#find-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("#find-error"); err.textContent = "";
+    try {
+      const res = await Store.findMine($("#f-phone").value, $("#f-birth").value);
+      showTicket(res.registrant, "Welcome back");
+    } catch (ex) { err.textContent = ex.message; }
+  });
+
+  function showTicket(reg, status) {
+    current = reg;
+    $("#t-status").textContent = status;
+    $("#t-event").textContent = EV.name;
+    makeQR($("#t-qr"), reg.id, 240);
+    $("#t-name").textContent = reg.fullName;
+    $("#t-id").textContent = reg.id;
+    $("#form-card").hidden = true; $("#ticket").hidden = false;
+    window.scrollTo({ top: 0 });
+  }
+  $("#t-download").addEventListener("click", () => current && downloadTicket(current, EV));
+  $("#t-again").addEventListener("click", () => {
+    $("#reg-form").reset(); $("#find-form").reset(); syncConditional();
+    $("#ticket").hidden = true; $("#form-card").hidden = false; current = null;
+  });
+</script>
+</body>
+</html>

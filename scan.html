@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fellowship Check-in Scanner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="band">
+  <div class="band-inner wide">
+    <div class="eyebrow" id="h-org"></div>
+    <h1>Attendance check-in</h1>
+    <nav class="nav"><a href="scan.html" aria-current="page">Scanner</a><a href="admin.html">Registrants &amp; reports</a><a href="index.html">Registration page</a></nav>
+  </div>
+</header>
+
+<section class="card gate" id="gate" hidden>
+  <h2>Staff sign-in</h2>
+  <p class="sub">Enter the check-in PIN to open the scanner.</p>
+  <form id="gate-form">
+    <div class="field"><label for="gate-pin">PIN</label><input type="password" id="gate-pin" autocomplete="current-password" required></div>
+    <p class="error" id="gate-error"></p>
+    <button class="btn" type="submit">Open scanner</button>
+  </form>
+</section>
+
+<main class="wrap wide" id="app" hidden>
+  <div class="card" style="margin-bottom:16px">
+    <div class="toolbar">
+      <div class="field"><label for="event">Event</label><select id="event"></select></div>
+      <div class="field" style="flex:0 1 200px"><label for="station">Scanner name (optional)</label><input type="text" id="station" placeholder="e.g. Door A"></div>
+    </div>
+    <details class="more">
+      <summary>Add a new event</summary>
+      <form id="event-form" style="margin-top:14px">
+        <div class="row">
+          <div class="field"><label class="req" for="ev-name">Event name</label><input type="text" id="ev-name" required placeholder="January Men's Fellowship"></div>
+          <div class="field"><label class="req" for="ev-date">Date</label><input type="date" id="ev-date" required></div>
+          <div class="field"><label for="ev-venue">Venue</label><input type="text" id="ev-venue" placeholder="Fellowship Hall"></div>
+        </div>
+        <button class="btn ghost" type="submit">Add event</button>
+      </form>
+    </details>
+  </div>
+
+  <div class="scan-grid">
+    <section class="card">
+      <div id="reader">Camera is off</div>
+      <div class="actions">
+        <button class="btn" id="cam-start" type="button">Start camera</button>
+        <button class="btn ghost" id="cam-stop" type="button" hidden>Stop camera</button>
+        <button class="btn ghost" id="cam-switch" type="button" hidden>Switch camera</button>
+      </div>
+      <form id="manual-form" style="margin-top:16px">
+        <div class="field" style="margin-bottom:8px">
+          <label for="manual">Type an ID or cellphone number</label>
+          <input type="text" id="manual" placeholder="MF-7K2Q9X or 9187654321" autocomplete="off">
+          <span class="hint">USB / Bluetooth QR scanners also work here: click the box and scan.</span>
+        </div>
+        <button class="btn ghost" type="submit">Check in</button>
+      </form>
+    </section>
+
+    <section>
+      <div class="result idle" id="result" aria-live="assertive">
+        <div class="r-title">Ready to scan</div>
+        <div class="r-sub">Point the camera at a registrant's QR code.</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
+          <div><div class="count" id="count">0</div><div class="hint">checked in for this event</div></div>
+          <button class="btn ghost small" id="refresh" type="button">Refresh</button>
+        </div>
+        <h3 style="font-size:15px;margin:16px 0 4px">Latest check-ins</h3>
+        <ul class="recent" id="recent"></ul>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/common.js"></script>
+<script>
+  $("#h-org").textContent = APP_CONFIG.ORG_NAME + " · " + APP_CONFIG.PROGRAM_NAME;
+  modeBanner();
+
+  let KEY = null, events = [], attendance = [];
+  let scanner = null, cameras = [], camIndex = 0;
+  let lastCode = "", lastAt = 0, busy = false;
+
+  try { $("#station").value = localStorage.getItem("mf_station") || ""; } catch (e) {}
+  $("#station").addEventListener("change", () => { try { localStorage.setItem("mf_station", $("#station").value); } catch (e) {} });
+
+  requireAdmin(async key => { KEY = key; await loadEvents(); });
+
+  async function loadEvents(selectId) {
+    try {
+      events = (await Store.listEvents(KEY)).events.sort((a, b) => b.date.localeCompare(a.date));
+      const today = new Date().toISOString().slice(0, 10);
+      // Default to the next upcoming event (or most recent past one)
+      const upcoming = events.filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const pick = selectId || (upcoming || events[0] || {}).id;
+      $("#event").innerHTML = events.map(e => `<option value="${esc(e.id)}">${esc(fmtDate(e.date, false))} — ${esc(e.name)}</option>`).join("");
+      if (pick) $("#event").value = pick;
+      await loadAttendance();
+    } catch (e) { toast(e.message, "bad"); }
+  }
+  $("#event").addEventListener("change", loadAttendance);
+  $("#refresh").addEventListener("click", loadAttendance);
+
+  async function loadAttendance() {
+    if (!$("#event").value) return;
+    try {
+      attendance = (await Store.listAttendance(KEY, $("#event").value)).attendance;
+      renderRecent();
+    } catch (e) { toast(e.message, "bad"); }
+  }
+  function renderRecent() {
+    $("#count").textContent = attendance.length;
+    const rows = [...attendance].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 50);
+    $("#recent").innerHTML = rows.length
+      ? rows.map(a => `<li><span>${esc(a.fullName)}</span><span>${esc(fmtTime(a.timestamp))}</span></li>`).join("")
+      : `<li><span class="hint">No one checked in yet.</span><span></span></li>`;
+  }
+
+  $("#event-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const res = await Store.addEvent(KEY, { name: $("#ev-name").value.trim(), date: $("#ev-date").value, venue: $("#ev-venue").value.trim() });
+      $("#event-form").reset(); e.target.closest("details").open = false;
+      toast("Event added");
+      await loadEvents(res.event.id);
+    } catch (ex) { toast(ex.message, "bad"); }
+  });
+
+  // ---- Feedback ----
+  let audio;
+  function beep(kind) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const notes = kind === "ok" ? [880, 1320] : kind === "warn" ? [660, 660] : [220];
+      notes.forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = f; o.type = "sine"; o.connect(g); g.connect(audio.destination);
+        const t = audio.currentTime + i * 0.14;
+        g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        o.start(t); o.stop(t + 0.13);
+      });
+    } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 80 : [80, 60, 80]);
+  }
+  function showResult(kind, title, sub, chip) {
+    const box = $("#result");
+    box.className = "result " + kind;
+    box.innerHTML = `<div class="r-title">${esc(title)}${chip ? ` <span class="chip">${esc(chip)}</span>` : ""}</div><div class="r-sub">${esc(sub || "")}</div>`;
+  }
+
+  async function doCheckin(code) {
+    if (!KEY || !$("#event").value) return;
+    busy = true;
+    showResult("idle", "Checking…", code);
+    try {
+      const r = await Store.checkin(KEY, $("#event").value, code, $("#station").value.trim());
+      if (r.status === "checked_in") {
+        const g = r.registrant;
+        showResult("ok", "Welcome, " + g.firstName + "!", `${g.fullName} · ${g.id}`, g.firstTime === "Yes" ? "First timer" : "");
+        beep("ok");
+        attendance.push({ timestamp: r.time, fullName: g.fullName, registrantId: g.id, firstTime: g.firstTime });
+        renderRecent();
+      } else if (r.status === "already") {
+        showResult("warn", "Already checked in", `${r.registrant.fullName} · at ${fmtTime(r.time)}`);
+        beep("warn");
+      } else {
+        showResult("bad", "Not recognized", `No registrant found for “${code}”. Ask them to register at the welcome table.`);
+        beep("bad");
+      }
+    } catch (e) { showResult("bad", "Couldn't check in", e.message); beep("bad"); }
+    finally { busy = false; }
+  }
+
+  // ---- Camera ----
+  function onDecode(text) {
+    const now = Date.now();
+    if (busy || (text === lastCode && now - lastAt < 4000)) return; // ignore repeat reads of the same code
+    lastCode = text; lastAt = now;
+    doCheckin(text);
+  }
+  async function startCamera() {
+    try {
+      $("#reader").textContent = "";
+      scanner = scanner || new Html5Qrcode("reader", { verbose: false });
+      if (!cameras.length) { try { cameras = await Html5Qrcode.getCameras(); } catch (e) { cameras = []; } }
+      const source = cameras.length > 1 && camIndex > 0 ? { deviceId: { exact: cameras[camIndex].id } } : { facingMode: "environment" };
+      await scanner.start(source, { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.7); return { width: s, height: s }; } }, onDecode, () => {});
+      $("#cam-start").hidden = true; $("#cam-stop").hidden = false; $("#cam-switch").hidden = cameras.length < 2;
+      try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+    } catch (e) {
+      $("#reader").textContent = "Camera unavailable";
+      showResult("bad", "Camera unavailable", "Allow camera access in your browser, or use the ID box below. (" + (e.message || e) + ")");
+    }
+  }
+  async function stopCamera() {
+    try { if (scanner && scanner.isScanning) await scanner.stop(); } catch (e) {}
+    $("#reader").textContent = "Camera is off";
+    $("#cam-start").hidden = false; $("#cam-stop").hidden = true; $("#cam-switch").hidden = true;
+  }
+  $("#cam-start").addEventListener("click", startCamera);
+  $("#cam-stop").addEventListener("click", stopCamera);
+  $("#cam-switch").addEventListener("click", async () => { camIndex = (camIndex + 1) % cameras.length; await stopCamera(); await startCamera(); });
+
+  $("#manual-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = $("#manual").value.trim();
+    if (v) doCheckin(v);
+    $("#manual").value = ""; $("#manual").focus();
+  });
+</script>
+</body>
+</html>

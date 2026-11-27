@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fellowship Registrants</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="band">
+  <div class="band-inner wide">
+    <div class="eyebrow" id="h-org"></div>
+    <h1>Registrants &amp; attendance</h1>
+    <nav class="nav"><a href="scan.html">Scanner</a><a href="admin.html" aria-current="page">Registrants &amp; reports</a><a href="index.html">Registration page</a></nav>
+  </div>
+</header>
+
+<section class="card gate" id="gate" hidden>
+  <h2>Staff sign-in</h2>
+  <p class="sub">Enter the admin PIN to view registrants.</p>
+  <form id="gate-form">
+    <div class="field"><label for="gate-pin">PIN</label><input type="password" id="gate-pin" autocomplete="current-password" required></div>
+    <p class="error" id="gate-error"></p>
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+</section>
+
+<main class="wrap wide" id="app" hidden>
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="regs" id="tab-regs">Registrants</button>
+      <button role="tab" aria-selected="false" data-tab="att" id="tab-att">Attendance</button>
+    </div>
+
+    <section id="panel-regs">
+      <div class="stats" id="reg-stats"></div>
+      <div class="toolbar" style="margin-bottom:12px">
+        <div class="field"><label for="search">Search</label><input type="search" id="search" placeholder="Name, ID, phone or growth group"></div>
+        <button class="btn ghost" id="reg-csv" type="button">Export CSV</button>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>Name</th><th>Cellphone</th><th>Birthdate</th><th>First time</th><th>Growth Group</th><th>Civil status</th><th>Registered</th><th></th></tr></thead>
+        <tbody id="reg-body"></tbody>
+      </table></div>
+    </section>
+
+    <section id="panel-att" hidden>
+      <div class="toolbar" style="margin-bottom:12px">
+        <div class="field"><label for="att-event">Event</label><select id="att-event"></select></div>
+        <button class="btn ghost" id="att-csv" type="button">Export CSV</button>
+      </div>
+      <div class="stats" id="att-stats"></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Time</th><th>ID</th><th>Name</th><th>Cellphone</th><th>First time</th><th>Growth Group</th><th>Scanned by</th></tr></thead>
+        <tbody id="att-body"></tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="qr-dialog">
+  <div class="ticket">
+    <div class="qr" id="d-qr"></div>
+    <div class="name" id="d-name"></div>
+    <div class="id" id="d-id"></div>
+    <div class="actions" style="margin-top:16px">
+      <button class="btn" id="d-download" type="button">Download QR ticket</button>
+      <button class="btn ghost" id="d-close" type="button">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/common.js"></script>
+<script>
+  $("#h-org").textContent = APP_CONFIG.ORG_NAME + " · " + APP_CONFIG.PROGRAM_NAME;
+  modeBanner();
+  let KEY, regs = [], events = [], att = [], shown = null;
+
+  requireAdmin(async key => {
+    KEY = key;
+    try {
+      regs = (await Store.listRegistrants(KEY)).registrants;
+      events = (await Store.listEvents(KEY)).events.sort((a, b) => b.date.localeCompare(a.date));
+      $("#att-event").innerHTML = events.map(e => `<option value="${esc(e.id)}">${esc(fmtDate(e.date, false))} — ${esc(e.name)}</option>`).join("");
+      renderRegs();
+    } catch (e) { toast(e.message, "bad"); }
+  });
+
+  $$(".tabs button").forEach(b => b.addEventListener("click", () => {
+    $$(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+    $("#panel-regs").hidden = b.dataset.tab !== "regs";
+    $("#panel-att").hidden = b.dataset.tab !== "att";
+    if (b.dataset.tab === "att") loadAtt();
+  }));
+
+  const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${esc(label)}</span></div>`;
+  function filtered() {
+    const q = $("#search").value.trim().toLowerCase();
+    return regs.filter(r => !q || [r.id, r.fullName, r.cellphone, r.growthGroup].join(" ").toLowerCase().includes(q))
+               .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+  function renderRegs() {
+    $("#reg-stats").innerHTML = stat(regs.length, "registered") +
+      stat(regs.filter(r => r.firstTime === "Yes").length, "first timers") +
+      stat(regs.filter(r => r.inGrowthGroup === "Yes").length, "in a Growth Group") +
+      stat(regs.filter(r => r.wantsGrowthGroup === "Yes").length, "want to join a Growth Group");
+    const rows = filtered();
+    $("#reg-body").innerHTML = rows.length ? rows.map(r => `<tr>
+      <td class="mono">${esc(r.id)}</td><td>${esc(r.fullName)}</td><td>${esc(fmtPhone(r.cellphone))}</td>
+      <td>${esc(r.birthdate)}</td><td>${esc(r.firstTime)}</td>
+      <td>${esc(r.inGrowthGroup === "Yes" ? (r.growthGroup || "Yes") : (r.wantsGrowthGroup === "Yes" ? "Wants to join" : r.inGrowthGroup))}</td>
+      <td>${esc(r.civilStatus)}</td><td>${esc(fmtDate(r.timestamp, false))}</td>
+      <td><button class="btn ghost small" data-qr="${esc(r.id)}" type="button">QR</button></td></tr>`).join("")
+      : `<tr><td colspan="9" class="hint">No registrants yet. Share the registration page to get started.</td></tr>`;
+  }
+  $("#search").addEventListener("input", renderRegs);
+  $("#reg-body").addEventListener("click", e => {
+    const id = e.target.dataset.qr; if (!id) return;
+    shown = regs.find(r => r.id === id);
+    makeQR($("#d-qr"), shown.id, 220);
+    $("#d-name").textContent = shown.fullName; $("#d-id").textContent = shown.id;
+    $("#qr-dialog").showModal();
+  });
+  $("#d-close").addEventListener("click", () => $("#qr-dialog").close());
+  $("#d-download").addEventListener("click", () => shown && downloadTicket(shown, APP_CONFIG.DEFAULT_EVENT));
+
+  const REG_COLS = [
+    { key: "id", label: "ID" }, { key: "timestamp", label: "Registered" }, { key: "lastName", label: "Last Name" }, { key: "firstName", label: "First Name" },
+    { key: "mi", label: "M.I." }, { key: "birthdate", label: "Birthdate" }, { key: "cellphone", label: "Cellphone" }, { key: "firstTime", label: "First Time" },
+    { key: "invitedBy", label: "Invited By" }, { key: "inGrowthGroup", label: "In Growth Group" }, { key: "growthGroup", label: "Growth Group" },
+    { key: "wantsGrowthGroup", label: "Wants Growth Group" }, { key: "civilStatus", label: "Civil Status" }];
+  $("#reg-csv").addEventListener("click", () => downloadCSV("registrants.csv", filtered(), REG_COLS));
+
+  async function loadAtt() {
+    const id = $("#att-event").value; if (!id) return;
+    try {
+      att = (await Store.listAttendance(KEY, id)).attendance.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      $("#att-stats").innerHTML = stat(att.length, "attended") +
+        stat(att.filter(a => a.firstTime === "Yes").length, "first timers") +
+        stat(regs.length ? Math.round(att.length / regs.length * 100) + "%" : "–", "of all registrants");
+      $("#att-body").innerHTML = att.length ? att.map(a => `<tr><td>${esc(fmtTime(a.timestamp))}</td><td class="mono">${esc(a.registrantId)}</td>
+        <td>${esc(a.fullName)}</td><td>${esc(fmtPhone(a.cellphone))}</td><td>${esc(a.firstTime)}</td><td>${esc(a.growthGroup)}</td><td>${esc(a.scannedBy)}</td></tr>`).join("")
+        : `<tr><td colspan="7" class="hint">No check-ins for this event yet.</td></tr>`;
+    } catch (e) { toast(e.message, "bad"); }
+  }
+  $("#att-event").addEventListener("change", loadAtt);
+  $("#att-csv").addEventListener("click", () => {
+    const ev = events.find(e => e.id === $("#att-event").value) || {};
+    downloadCSV(`attendance-${ev.date || "event"}.csv`, att, [
+      { key: "timestamp", label: "Checked In" }, { key: "registrantId", label: "ID" }, { key: "fullName", label: "Name" },
+      { key: "cellphone", label: "Cellphone" }, { key: "firstTime", label: "First Time" }, { key: "growthGroup", label: "Growth Group" }, { key: "scannedBy", label: "Scanned By" }]);
+  });
+</script>
+</body>
+</html>
